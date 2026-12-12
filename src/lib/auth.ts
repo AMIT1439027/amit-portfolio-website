@@ -2,7 +2,11 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { cookies } from "next/headers";
-import { createServerSupabaseClient, isSupabaseConfigured } from "./supabase";
+import {
+  createAdminSupabaseClient,
+  createServerSupabaseClient,
+  isSupabaseConfigured,
+} from "./supabase";
 import { getWritableDataDir } from "./runtime-paths";
 
 const SESSION_COOKIE_NAME = "amit_portfolio_admin";
@@ -241,11 +245,11 @@ export async function updateAdminCredentials(input: {
     if (!supabase || !session.email) {
       return { ok: false, error: "Supabase session unavailable", mode: "supabase" };
     }
-    const { error: verifyErr } = await supabase.auth.signInWithPassword({
+    const { data: userData, error: verifyErr } = await supabase.auth.signInWithPassword({
       email: session.email,
       password: currentPassword,
     });
-    if (verifyErr) {
+    if (verifyErr || !userData.user) {
       return { ok: false, error: "Current password is incorrect", mode: "supabase" };
     }
     const updatePayload: { email?: string; password?: string } = {};
@@ -258,13 +262,34 @@ export async function updateAdminCredentials(input: {
     if (Object.keys(updatePayload).length === 0) {
       return { ok: true, email: session.email, mode: "supabase" };
     }
-    const { data, error: updateErr } = await supabase.auth.updateUser(updatePayload);
-    if (updateErr) {
-      return { ok: false, error: updateErr.message, mode: "supabase" };
+    const adminClient = createAdminSupabaseClient();
+    let updatedEmail = trimmedEmail || session.email;
+    if (adminClient) {
+      const { data, error: adminErr } = await adminClient.auth.admin.updateUserById(
+        userData.user.id,
+        {
+          ...updatePayload,
+          ...(updatePayload.email ? { email_confirm: true } : {}),
+        }
+      );
+      if (adminErr) {
+        return { ok: false, error: adminErr.message, mode: "supabase" };
+      }
+      updatedEmail = data.user?.email || updatedEmail;
+      await supabase.auth.signInWithPassword({
+        email: updatedEmail,
+        password: newPassword || currentPassword,
+      });
+    } else {
+      const { data, error: updateErr } = await supabase.auth.updateUser(updatePayload);
+      if (updateErr) {
+        return { ok: false, error: updateErr.message, mode: "supabase" };
+      }
+      updatedEmail = data.user?.email || updatedEmail;
     }
     return {
       ok: true,
-      email: data.user?.email || trimmedEmail || session.email,
+      email: updatedEmail,
       mode: "supabase",
     };
   }

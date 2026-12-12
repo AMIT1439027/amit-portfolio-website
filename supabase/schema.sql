@@ -170,29 +170,49 @@ alter table public.posts enable row level security;
 alter table public.inquiries enable row level security;
 
 -- Public Read Policies
+drop policy if exists "Public read profile" on public.profile;
 create policy "Public read profile" on public.profile for select using (true);
+drop policy if exists "Public read experiences" on public.experiences;
 create policy "Public read experiences" on public.experiences for select using (true);
+drop policy if exists "Public read skills" on public.skills;
 create policy "Public read skills" on public.skills for select using (true);
+drop policy if exists "Public read projects" on public.projects;
 create policy "Public read projects" on public.projects for select using (true);
+drop policy if exists "Public read campaigns" on public.campaigns;
 create policy "Public read campaigns" on public.campaigns for select using (true);
+drop policy if exists "Public read case_studies" on public.case_studies;
 create policy "Public read case_studies" on public.case_studies for select using (true);
+drop policy if exists "Public read achievements" on public.achievements;
 create policy "Public read achievements" on public.achievements for select using (true);
+drop policy if exists "Public read published posts" on public.posts;
 create policy "Public read published posts" on public.posts for select using (status = 'published' or auth.role() = 'authenticated');
 
 -- Authenticated Admin Full Access Policies
+drop policy if exists "Admin manage profile" on public.profile;
 create policy "Admin manage profile" on public.profile for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage experiences" on public.experiences;
 create policy "Admin manage experiences" on public.experiences for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage skills" on public.skills;
 create policy "Admin manage skills" on public.skills for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage projects" on public.projects;
 create policy "Admin manage projects" on public.projects for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage campaigns" on public.campaigns;
 create policy "Admin manage campaigns" on public.campaigns for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage case_studies" on public.case_studies;
 create policy "Admin manage case_studies" on public.case_studies for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage achievements" on public.achievements;
 create policy "Admin manage achievements" on public.achievements for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+drop policy if exists "Admin manage posts" on public.posts;
 create policy "Admin manage posts" on public.posts for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
 
 -- Inquiries: anyone can submit; only authenticated admin can read/update/delete
+drop policy if exists "Public insert inquiry" on public.inquiries;
 create policy "Public insert inquiry" on public.inquiries for insert with check (true);
+drop policy if exists "Admin manage inquiries" on public.inquiries;
 create policy "Admin manage inquiries" on public.inquiries for select using (auth.role() = 'authenticated');
+drop policy if exists "Admin update inquiries" on public.inquiries;
 create policy "Admin update inquiries" on public.inquiries for update using (auth.role() = 'authenticated');
+drop policy if exists "Admin delete inquiries" on public.inquiries;
 create policy "Admin delete inquiries" on public.inquiries for delete using (auth.role() = 'authenticated');
 
 -- =============================================================================
@@ -202,18 +222,22 @@ insert into storage.buckets (id, name, public)
 values ('portfolio-media', 'portfolio-media', true)
 on conflict (id) do nothing;
 
+drop policy if exists "Public read portfolio-media" on storage.objects;
 create policy "Public read portfolio-media"
 on storage.objects for select
 using (bucket_id = 'portfolio-media');
 
+drop policy if exists "Authenticated upload portfolio-media" on storage.objects;
 create policy "Authenticated upload portfolio-media"
 on storage.objects for insert
 with check (bucket_id = 'portfolio-media' and auth.role() = 'authenticated');
 
+drop policy if exists "Authenticated update portfolio-media" on storage.objects;
 create policy "Authenticated update portfolio-media"
 on storage.objects for update
 using (bucket_id = 'portfolio-media' and auth.role() = 'authenticated');
 
+drop policy if exists "Authenticated delete portfolio-media" on storage.objects;
 create policy "Authenticated delete portfolio-media"
 on storage.objects for delete
 using (bucket_id = 'portfolio-media' and auth.role() = 'authenticated');
