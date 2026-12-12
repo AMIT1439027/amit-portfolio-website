@@ -114,8 +114,15 @@ export function BlogInquiriesTab({
   }
 
   async function deletePost(id: string) {
+    setNotice(null);
     const res = await fetch(`/api/blog/${id}`, { method: "DELETE" });
-    if (res.ok) onPostsChange(posts.filter((p) => p.id !== id));
+    if (res.ok) {
+      onPostsChange(posts.filter((p) => p.id !== id));
+      if (postEditId === id) resetPost();
+      setNotice("Article deleted.");
+    } else {
+      setNotice("Error: Failed to delete article.");
+    }
   }
 
   async function updateInquiry(id: string, nextStatus: ContactInquiry["status"]) {
@@ -132,7 +139,9 @@ export function BlogInquiriesTab({
 
   async function deleteInquiry(id: string) {
     const res = await fetch(`/api/contact/${id}`, { method: "DELETE" });
-    if (res.ok) onInquiriesChange(inquiries.filter((i) => i.id !== id));
+    if (res.ok) {
+      onInquiriesChange(inquiries.filter((i) => i.id !== id));
+    }
   }
 
   return (

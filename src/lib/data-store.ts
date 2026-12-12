@@ -77,6 +77,235 @@ async function getReadSupabase() {
   return (await createServerSupabaseClient()) ?? createPublicSupabaseClient();
 }
 
+let supabaseSeedChecked = false;
+
+async function ensureSupabaseSeeded(): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  if (supabaseSeedChecked) return true;
+
+  const reader = await getReadSupabase();
+  if (!reader) return false;
+  const { data: existingProfile, error } = await reader
+    .from("profile")
+    .select("id")
+    .eq("id", "main")
+    .maybeSingle();
+
+  if (error) {
+    // Table may not exist yet or schema not run
+    return false;
+  }
+  if (existingProfile) {
+    supabaseSeedChecked = true;
+    return true;
+  }
+
+  const writer = await getWriteSupabase();
+  if (!writer) return false;
+
+  const seed = DEFAULT_SEED_DATA;
+  await writer.from("profile").upsert({
+    id: "main",
+    data: seed.profile,
+    updated_at: seed.profile.updatedAt,
+  });
+
+  const [expCount, skillCount, projCount, campCount, csCount, achCount, postCount] =
+    await Promise.all([
+      writer.from("experiences").select("id", { count: "exact", head: true }),
+      writer.from("skills").select("id", { count: "exact", head: true }),
+      writer.from("projects").select("id", { count: "exact", head: true }),
+      writer.from("campaigns").select("id", { count: "exact", head: true }),
+      writer.from("case_studies").select("id", { count: "exact", head: true }),
+      writer.from("achievements").select("id", { count: "exact", head: true }),
+      writer.from("posts").select("id", { count: "exact", head: true }),
+    ]);
+
+  if ((expCount.count ?? 0) === 0 && seed.experiences.length > 0) {
+    await writer.from("experiences").insert(
+      seed.experiences.map((e) => ({
+        company_name: e.companyName,
+        job_title: e.jobTitle,
+        duration: e.duration,
+        location: e.location,
+        responsibilities: e.responsibilities,
+        platforms_managed: e.platformsManaged,
+        key_achievements: e.keyAchievements,
+        performance_metrics: e.performanceMetrics,
+        company_logo_url: e.companyLogoUrl,
+        sort_order: e.sortOrder,
+        is_demo: e.isDemo,
+      }))
+    );
+  }
+  if ((skillCount.count ?? 0) === 0 && seed.skills.length > 0) {
+    await writer.from("skills").insert(
+      seed.skills.map((s) => ({
+        name: s.name,
+        category: s.category,
+        proficiency: s.proficiency,
+        description: s.description,
+        sort_order: s.sortOrder,
+        is_demo: s.isDemo,
+      }))
+    );
+  }
+  if ((projCount.count ?? 0) === 0 && seed.projects.length > 0) {
+    await writer.from("projects").insert(
+      seed.projects.map((p) => ({
+        slug: p.slug,
+        title: p.title,
+        category: p.category,
+        description: p.description,
+        cover_image: p.coverImage,
+        objective: p.objective,
+        strategy: p.strategy,
+        execution: p.execution,
+        tools_used: p.toolsUsed,
+        results: p.results,
+        key_learnings: p.keyLearnings,
+        supporting_media: p.supportingMedia,
+        featured: p.featured,
+        is_demo: p.isDemo,
+      }))
+    );
+  }
+  if ((campCount.count ?? 0) === 0 && seed.campaigns.length > 0) {
+    await writer.from("campaigns").insert(
+      seed.campaigns.map((c) => ({
+        campaign_name: c.campaignName,
+        platform: c.platform,
+        duration: c.duration,
+        month: c.month,
+        ad_spend: c.adSpend,
+        revenue: c.revenue,
+        roas: c.roas,
+        acos: c.acos,
+        tacos: c.tacos,
+        impressions: c.impressions,
+        clicks: c.clicks,
+        ctr: c.ctr,
+        cpc: c.cpc,
+        orders: c.orders,
+        conversion_rate: c.conversionRate,
+        currency: c.currency,
+        notes: c.notes,
+        is_demo: c.isDemo,
+      }))
+    );
+  }
+  if ((csCount.count ?? 0) === 0 && seed.caseStudies.length > 0) {
+    await writer.from("case_studies").insert(
+      seed.caseStudies.map((cs) => ({
+        slug: cs.slug,
+        title: cs.title,
+        subtitle: cs.subtitle,
+        client_or_brand: cs.clientOrBrand,
+        platform: cs.platform,
+        duration: cs.duration,
+        cover_image: cs.coverImage,
+        business_challenge: cs.businessChallenge,
+        initial_situation: cs.initialSituation,
+        marketing_objective: cs.marketingObjective,
+        strategy_developed: cs.strategyDeveloped,
+        execution_process: cs.executionProcess,
+        campaign_optimization: cs.campaignOptimization,
+        performance_results: cs.performanceResults,
+        key_learnings: cs.keyLearnings,
+        metrics_highlight: cs.metricsHighlight,
+        supporting_assets: cs.supportingAssets,
+        is_demo: cs.isDemo,
+        published_at: cs.publishedAt,
+      }))
+    );
+  }
+  if ((achCount.count ?? 0) === 0 && seed.achievements.length > 0) {
+    await writer.from("achievements").insert(
+      seed.achievements.map((a) => ({
+        label: a.label,
+        numeric_value: a.numericValue,
+        prefix: a.prefix,
+        suffix: a.suffix,
+        subtitle: a.subtitle,
+        icon: a.icon,
+        verified: a.verified,
+        is_demo: a.isDemo,
+        sort_order: a.sortOrder,
+      }))
+    );
+  }
+  if ((postCount.count ?? 0) === 0 && seed.posts.length > 0) {
+    await writer.from("posts").insert(
+      seed.posts.map((p) => ({
+        slug: p.slug,
+        title: p.title,
+        excerpt: p.excerpt,
+        content: p.content,
+        featured_image: p.featuredImage,
+        category: p.category,
+        tags: p.tags,
+        seo_title: p.seoTitle,
+        seo_description: p.seoDescription,
+        published_at: p.publishedAt,
+        status: p.status,
+        reading_time: p.readingTime,
+        is_demo: p.isDemo,
+      }))
+    );
+  }
+
+  supabaseSeedChecked = true;
+  return true;
+}
+
+export async function getSupabaseDiagnostics() {
+  const hasUrl = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const hasAnonKey = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const hasServiceRoleKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const bucket = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET || "portfolio-media";
+
+  if (!hasUrl || !hasAnonKey) {
+    return {
+      configured: false,
+      hasUrl,
+      hasAnonKey,
+      hasServiceRoleKey,
+      bucket,
+      schemaReady: false,
+      storageReady: false,
+      error: "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    };
+  }
+
+  const client = createAdminSupabaseClient() ?? (await getReadSupabase());
+  if (!client) {
+    return {
+      configured: true,
+      hasUrl,
+      hasAnonKey,
+      hasServiceRoleKey,
+      bucket,
+      schemaReady: false,
+      storageReady: false,
+      error: "Could not create Supabase client",
+    };
+  }
+
+  const { error: tableErr } = await client.from("profile").select("id").limit(1);
+  const { error: bucketErr } = await client.storage.from(bucket).list("", { limit: 1 });
+
+  return {
+    configured: true,
+    hasUrl,
+    hasAnonKey,
+    hasServiceRoleKey,
+    bucket,
+    schemaReady: !tableErr,
+    storageReady: !bucketErr,
+    error: tableErr?.message || bucketErr?.message || null,
+  };
+}
+
 export function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -102,6 +331,7 @@ export async function getPortfolioSnapshot(includeDrafts = false): Promise<Portf
     };
   }
 
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return structuredClone(DEFAULT_SEED_DATA);
 
@@ -136,43 +366,58 @@ export async function getPortfolioSnapshot(includeDrafts = false): Promise<Portf
   ]);
 
   const seed = DEFAULT_SEED_DATA;
+  const useSeedFallback = !seeded && !profileRes.data;
 
   const profile: ProfileData =
     (profileRes.data?.data as ProfileData | undefined) ?? seed.profile;
 
   const experiences: ExperienceItem[] =
-    expRes.data && expRes.data.length > 0
-      ? expRes.data.map(mapExperienceRow)
+    expRes.data && !expRes.error
+      ? expRes.data.length > 0 || !useSeedFallback
+        ? expRes.data.map(mapExperienceRow)
+        : seed.experiences
       : seed.experiences;
 
   const skills: SkillItem[] =
-    skillsRes.data && skillsRes.data.length > 0
-      ? skillsRes.data.map(mapSkillRow)
+    skillsRes.data && !skillsRes.error
+      ? skillsRes.data.length > 0 || !useSeedFallback
+        ? skillsRes.data.map(mapSkillRow)
+        : seed.skills
       : seed.skills;
 
   const projects: ProjectItem[] =
-    projRes.data && projRes.data.length > 0
-      ? projRes.data.map(mapProjectRow)
+    projRes.data && !projRes.error
+      ? projRes.data.length > 0 || !useSeedFallback
+        ? projRes.data.map(mapProjectRow)
+        : seed.projects
       : seed.projects;
 
   const campaigns: CampaignMetric[] =
-    campRes.data && campRes.data.length > 0
-      ? campRes.data.map(mapCampaignRow)
+    campRes.data && !campRes.error
+      ? campRes.data.length > 0 || !useSeedFallback
+        ? campRes.data.map(mapCampaignRow)
+        : seed.campaigns
       : seed.campaigns;
 
   const caseStudies: CaseStudyItem[] =
-    csRes.data && csRes.data.length > 0
-      ? csRes.data.map(mapCaseStudyRow)
+    csRes.data && !csRes.error
+      ? csRes.data.length > 0 || !useSeedFallback
+        ? csRes.data.map(mapCaseStudyRow)
+        : seed.caseStudies
       : seed.caseStudies;
 
   const achievements: AchievementStat[] =
-    achRes.data && achRes.data.length > 0
-      ? achRes.data.map(mapAchievementRow)
+    achRes.data && !achRes.error
+      ? achRes.data.length > 0 || !useSeedFallback
+        ? achRes.data.map(mapAchievementRow)
+        : seed.achievements
       : seed.achievements;
 
   const posts: BlogPost[] =
-    postsRes.data && postsRes.data.length > 0
-      ? postsRes.data.map(mapPostRow)
+    postsRes.data && !postsRes.error
+      ? postsRes.data.length > 0 || !useSeedFallback
+        ? postsRes.data.map(mapPostRow)
+        : seed.posts
       : seed.posts;
 
   const inquiries: ContactInquiry[] =
@@ -254,13 +499,17 @@ export async function listExperiences(): Promise<ExperienceItem[]> {
     const db = await ensureLocalDb();
     return [...db.experiences].sort((a, b) => a.sortOrder - b.sortOrder);
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.experiences;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("experiences")
     .select("*")
     .order("sort_order", { ascending: true });
-  return data && data.length ? data.map(mapExperienceRow) : DEFAULT_SEED_DATA.experiences;
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.experiences;
+  }
+  return (data ?? []).map(mapExperienceRow);
 }
 
 export async function createExperience(
@@ -355,13 +604,17 @@ export async function listSkills(): Promise<SkillItem[]> {
     const db = await ensureLocalDb();
     return [...db.skills].sort((a, b) => a.sortOrder - b.sortOrder);
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.skills;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("skills")
     .select("*")
     .order("sort_order", { ascending: true });
-  return data && data.length ? data.map(mapSkillRow) : DEFAULT_SEED_DATA.skills;
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.skills;
+  }
+  return (data ?? []).map(mapSkillRow);
 }
 
 export async function createSkill(input: Omit<SkillItem, "id">): Promise<SkillItem> {
@@ -443,13 +696,17 @@ export async function listProjects(): Promise<ProjectItem[]> {
     const db = await ensureLocalDb();
     return [...db.projects].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.projects;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("projects")
     .select("*")
     .order("created_at", { ascending: false });
-  return data && data.length ? data.map(mapProjectRow) : DEFAULT_SEED_DATA.projects;
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.projects;
+  }
+  return (data ?? []).map(mapProjectRow);
 }
 
 export async function createProject(
@@ -558,13 +815,17 @@ export async function listCampaigns(): Promise<CampaignMetric[]> {
     const db = await ensureLocalDb();
     return [...db.campaigns].sort((a, b) => a.month.localeCompare(b.month));
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.campaigns;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("campaigns")
     .select("*")
     .order("month", { ascending: true });
-  return data && data.length ? data.map(mapCampaignRow) : DEFAULT_SEED_DATA.campaigns;
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.campaigns;
+  }
+  return (data ?? []).map(mapCampaignRow);
 }
 
 function normalizeCampaignDerivedFields(
@@ -726,13 +987,17 @@ export async function listCaseStudies(): Promise<CaseStudyItem[]> {
       b.publishedAt.localeCompare(a.publishedAt)
     );
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.caseStudies;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("case_studies")
     .select("*")
     .order("published_at", { ascending: false });
-  return data && data.length ? data.map(mapCaseStudyRow) : DEFAULT_SEED_DATA.caseStudies;
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.caseStudies;
+  }
+  return (data ?? []).map(mapCaseStudyRow);
 }
 
 export async function getCaseStudyBySlug(slug: string): Promise<CaseStudyItem | null> {
@@ -852,13 +1117,17 @@ export async function listAchievements(): Promise<AchievementStat[]> {
     const db = await ensureLocalDb();
     return [...db.achievements].sort((a, b) => a.sortOrder - b.sortOrder);
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.achievements;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("achievements")
     .select("*")
     .order("sort_order", { ascending: true });
-  return data && data.length ? data.map(mapAchievementRow) : DEFAULT_SEED_DATA.achievements;
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.achievements;
+  }
+  return (data ?? []).map(mapAchievementRow);
 }
 
 export async function createAchievement(
@@ -954,14 +1223,20 @@ export async function listPosts(includeDrafts = false): Promise<BlogPost[]> {
       b.publishedAt.localeCompare(a.publishedAt)
     );
   }
+  const seeded = await ensureSupabaseSeeded();
   const supabase = await getReadSupabase();
   if (!supabase) return DEFAULT_SEED_DATA.posts;
   const query = supabase
     .from("posts")
     .select("*")
     .order("published_at", { ascending: false });
-  const { data } = includeDrafts ? await query : await query.eq("status", "published");
-  return data && data.length ? data.map(mapPostRow) : DEFAULT_SEED_DATA.posts;
+  const { data, error } = includeDrafts
+    ? await query
+    : await query.eq("status", "published");
+  if (error || (!seeded && (!data || data.length === 0))) {
+    return DEFAULT_SEED_DATA.posts;
+  }
+  return (data ?? []).map(mapPostRow);
 }
 
 export async function getPostBySlug(slug: string): Promise<BlogPost | null> {
@@ -1169,6 +1444,7 @@ export async function clearDemoRecords(): Promise<{ cleared: boolean }> {
     });
     return { cleared: true };
   }
+  await ensureSupabaseSeeded();
   const supabase = await getWriteSupabase();
   if (!supabase) throw new Error("Supabase write client unavailable");
   await Promise.all([

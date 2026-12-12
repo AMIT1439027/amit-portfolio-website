@@ -45,6 +45,7 @@ export function ExperienceSkillsTab({
   const [metricsText, setMetricsText] = useState("");
   const [expSortOrder, setExpSortOrder] = useState(1);
   const [expIsDemo, setExpIsDemo] = useState(false);
+  const [expNotice, setExpNotice] = useState<string | null>(null);
 
   function loadExp(exp: ExperienceItem) {
     setExpEditId(exp.id);
@@ -78,6 +79,7 @@ export function ExperienceSkillsTab({
 
   async function saveExp(e: React.FormEvent) {
     e.preventDefault();
+    setExpNotice(null);
     const payload = {
       companyName,
       jobTitle,
@@ -119,16 +121,28 @@ export function ExperienceSkillsTab({
       const data = await res.json();
       if (expEditId) {
         onExperiencesChange(experiences.map((x) => (x.id === expEditId ? data : x)));
+        setExpNotice("Work experience updated.");
       } else {
         onExperiencesChange([...experiences, data]);
+        setExpNotice("Work experience added.");
       }
       resetExp();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setExpNotice(`Error: ${err.error || "Failed to save experience"}`);
     }
   }
 
   async function deleteExp(id: string) {
+    setExpNotice(null);
     const res = await fetch(`/api/experience/${id}`, { method: "DELETE" });
-    if (res.ok) onExperiencesChange(experiences.filter((x) => x.id !== id));
+    if (res.ok) {
+      onExperiencesChange(experiences.filter((x) => x.id !== id));
+      if (expEditId === id) resetExp();
+      setExpNotice("Work experience deleted.");
+    } else {
+      setExpNotice("Error: Failed to delete experience.");
+    }
   }
 
   // ---------------- SKILLS ----------------
@@ -137,6 +151,7 @@ export function ExperienceSkillsTab({
   const [skillCategory, setSkillCategory] = useState<SkillCategory>("E-commerce");
   const [skillProficiency, setSkillProficiency] = useState(90);
   const [skillDesc, setSkillDesc] = useState("");
+  const [skillNotice, setSkillNotice] = useState<string | null>(null);
 
   function loadSkill(sk: SkillItem) {
     setSkillEditId(sk.id);
@@ -156,6 +171,7 @@ export function ExperienceSkillsTab({
 
   async function saveSkill(e: React.FormEvent) {
     e.preventDefault();
+    setSkillNotice(null);
     const payload = {
       name: skillName,
       category: skillCategory,
@@ -175,16 +191,27 @@ export function ExperienceSkillsTab({
       const data = await res.json();
       if (skillEditId) {
         onSkillsChange(skills.map((s) => (s.id === skillEditId ? data : s)));
+        setSkillNotice("Skill updated.");
       } else {
         onSkillsChange([...skills, data]);
+        setSkillNotice("Skill added.");
       }
       resetSkill();
+    } else {
+      setSkillNotice("Error: Failed to save skill.");
     }
   }
 
   async function removeSkill(id: string) {
+    setSkillNotice(null);
     const res = await fetch(`/api/skills/${id}`, { method: "DELETE" });
-    if (res.ok) onSkillsChange(skills.filter((s) => s.id !== id));
+    if (res.ok) {
+      onSkillsChange(skills.filter((s) => s.id !== id));
+      if (skillEditId === id) resetSkill();
+      setSkillNotice("Skill deleted.");
+    } else {
+      setSkillNotice("Error: Failed to delete skill.");
+    }
   }
 
   // ---------------- ACHIEVEMENTS ----------------
@@ -197,6 +224,7 @@ export function ExperienceSkillsTab({
   const [achIcon, setAchIcon] = useState("TrendingUp");
   const [achVerified, setAchVerified] = useState(true);
   const [achIsDemo, setAchIsDemo] = useState(false);
+  const [achNotice, setAchNotice] = useState<string | null>(null);
 
   function loadAch(a: AchievementStat) {
     setAchEditId(a.id);
@@ -224,6 +252,7 @@ export function ExperienceSkillsTab({
 
   async function saveAch(e: React.FormEvent) {
     e.preventDefault();
+    setAchNotice(null);
     const payload = {
       label: achLabel,
       numericValue: achNum,
@@ -246,16 +275,27 @@ export function ExperienceSkillsTab({
       const data = await res.json();
       if (achEditId) {
         onAchievementsChange(achievements.map((a) => (a.id === achEditId ? data : a)));
+        setAchNotice("Achievement updated.");
       } else {
         onAchievementsChange([...achievements, data]);
+        setAchNotice("Achievement added.");
       }
       resetAch();
+    } else {
+      setAchNotice("Error: Failed to save achievement.");
     }
   }
 
   async function removeAch(id: string) {
+    setAchNotice(null);
     const res = await fetch(`/api/achievements/${id}`, { method: "DELETE" });
-    if (res.ok) onAchievementsChange(achievements.filter((a) => a.id !== id));
+    if (res.ok) {
+      onAchievementsChange(achievements.filter((a) => a.id !== id));
+      if (achEditId === id) resetAch();
+      setAchNotice("Achievement deleted.");
+    } else {
+      setAchNotice("Error: Failed to delete achievement.");
+    }
   }
 
   return (
@@ -313,6 +353,11 @@ export function ExperienceSkillsTab({
               </label>
             </div>
           </div>
+          {expNotice && (
+            <p className="text-xs font-semibold text-blue-600 dark:text-cyan-300">
+              {expNotice}
+            </p>
+          )}
           <div className="flex gap-2">
             <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer">
               <Plus className="h-3.5 w-3.5" />
@@ -391,6 +436,11 @@ export function ExperienceSkillsTab({
               Demo Placeholder
             </label>
           </div>
+          {achNotice && (
+            <p className="text-xs font-semibold text-blue-600 dark:text-cyan-300">
+              {achNotice}
+            </p>
+          )}
           <div className="flex gap-2">
             <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer">
               <Plus className="h-3.5 w-3.5" />
@@ -440,16 +490,26 @@ export function ExperienceSkillsTab({
             <label className={labelCls}>Proficiency ({skillProficiency}%)</label>
             <input type="range" min={10} max={100} value={skillProficiency} onChange={(e) => setSkillProficiency(Number(e.target.value))} className="w-full" />
           </div>
-          <div>
-            <button type="submit" className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer">
+          <div className="flex gap-2">
+            <button type="submit" className="flex-1 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer">
               {skillEditId ? "Update Skill" : "Add Skill"}
             </button>
+            {skillEditId && (
+              <button type="button" onClick={resetSkill} className="rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs cursor-pointer">
+                Cancel
+              </button>
+            )}
           </div>
           <div className="sm:col-span-4">
             <label className={labelCls}>Short Description</label>
             <input className={inputCls} value={skillDesc} onChange={(e) => setSkillDesc(e.target.value)} />
           </div>
         </form>
+        {skillNotice && (
+          <p className="text-xs font-semibold text-blue-600 dark:text-cyan-300">
+            {skillNotice}
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
           {skills.map((s) => (

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession, requireAdminSession } from "@/lib/auth";
 import { createPost, listPosts } from "@/lib/data-store";
-import { handleApiError } from "@/lib/api-utils";
+import { handleApiError, revalidatePortfolioPaths } from "@/lib/api-utils";
 
 export async function GET(request: NextRequest) {
   try {
@@ -42,6 +42,7 @@ export async function POST(request: Request) {
       readingTime: String(body.readingTime ?? "4 min read"),
       isDemo: Boolean(body.isDemo),
     });
+    revalidatePortfolioPaths();
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err);

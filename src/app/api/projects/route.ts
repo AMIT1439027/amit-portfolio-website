@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
 import { createProject, listProjects } from "@/lib/data-store";
-import { handleApiError } from "@/lib/api-utils";
+import { handleApiError, revalidatePortfolioPaths } from "@/lib/api-utils";
 
 export async function GET() {
   try {
@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       featured: Boolean(body.featured),
       isDemo: Boolean(body.isDemo),
     });
+    revalidatePortfolioPaths();
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err);

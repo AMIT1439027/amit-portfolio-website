@@ -3,9 +3,11 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   BarChart3,
   BookOpen,
   Briefcase,
+  CheckCircle2,
   Database,
   ExternalLink,
   FolderKanban,
@@ -51,6 +53,16 @@ export function AdminDashboardClient({
   const [db, setDb] = useState<PortfolioDatabase | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [clearNotice, setClearNotice] = useState<string | null>(null);
+  const [supabaseDiag, setSupabaseDiag] = useState<{
+    configured: boolean;
+    hasUrl: boolean;
+    hasAnonKey: boolean;
+    hasServiceRoleKey: boolean;
+    bucket: string;
+    schemaReady: boolean;
+    storageReady: boolean;
+    error: string | null;
+  } | null>(null);
 
   const [credCurrentPassword, setCredCurrentPassword] = useState("");
   const [credNewEmail, setCredNewEmail] = useState(initialSession.email || "");
@@ -65,10 +77,16 @@ export function AdminDashboardClient({
   async function loadDashboardData() {
     setLoadingData(true);
     try {
-      const res = await fetch("/api/portfolio?admin=1", { cache: "no-store" });
-      if (res.ok) {
-        const snapshot = (await res.json()) as PortfolioDatabase;
+      const [portfolioRes, diagRes] = await Promise.all([
+        fetch("/api/portfolio?admin=1", { cache: "no-store" }),
+        fetch("/api/supabase/status", { cache: "no-store" }),
+      ]);
+      if (portfolioRes.ok) {
+        const snapshot = (await portfolioRes.json()) as PortfolioDatabase;
         setDb(snapshot);
+      }
+      if (diagRes.ok) {
+        setSupabaseDiag(await diagRes.json());
       }
     } finally {
       setLoadingData(false);
@@ -279,13 +297,13 @@ export function AdminDashboardClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link
+          <a
             href="/"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-blue-500"
           >
             View Live Site
             <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
+          </a>
           <button
             type="button"
             onClick={handleLogout}
@@ -327,16 +345,58 @@ export function AdminDashboardClient({
         <>
           {tab === "overview" && (
             <div className="space-y-6">
-              {session.mode === "local" && readOnlyRuntime && (
-                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200 space-y-1">
-                  <p className="font-bold">
-                    Serverless Temporary Storage Active (Supabase Not Configured)
-                  </p>
-                  <p>
-                    Edits and uploads now succeed via serverless <code>/tmp</code> &amp; inline encoding instead of failing with <code>EROFS</code>, but serverless <code>/tmp</code> resets on cold starts/redeploys. Add <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code>SUPABASE_SERVICE_ROLE_KEY</code> in Vercel Environment Variables for permanent cloud persistence.
-                  </p>
+              {supabaseDiag && (
+                <div
+                  className={`rounded-2xl border p-5 space-y-3 ${
+                    supabaseDiag.configured && supabaseDiag.schemaReady && supabaseDiag.storageReady
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-sm font-bold">
+                    {supabaseDiag.configured && supabaseDiag.schemaReady && supabaseDiag.storageReady ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                        <span>Supabase Cloud Persistence Active</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-4 w-4 text-amber-500" />
+                        <span>
+                          {readOnlyRuntime
+                            ? "Serverless Temporary Storage Active (Connect Supabase for Permanent Sync)"
+                            : "Local File Store Active (Supabase Not Connected Yet)"}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+                    <div className="rounded-lg bg-white/60 dark:bg-slate-900/60 px-3 py-2">
+                      URL Env: <strong>{supabaseDiag.hasUrl ? "Set" : "Missing"}</strong>
+                    </div>
+                    <div className="rounded-lg bg-white/60 dark:bg-slate-900/60 px-3 py-2">
+                      Anon Key: <strong>{supabaseDiag.hasAnonKey ? "Set" : "Missing"}</strong>
+                    </div>
+                    <div className="rounded-lg bg-white/60 dark:bg-slate-900/60 px-3 py-2">
+                      Service Key: <strong>{supabaseDiag.hasServiceRoleKey ? "Set" : "Missing"}</strong>
+                    </div>
+                    <div className="rounded-lg bg-white/60 dark:bg-slate-900/60 px-3 py-2">
+                      SQL Schema: <strong>{supabaseDiag.schemaReady ? "Ready" : "Pending"}</strong>
+                    </div>
+                    <div className="rounded-lg bg-white/60 dark:bg-slate-900/60 px-3 py-2">
+                      Storage ({supabaseDiag.bucket}): <strong>{supabaseDiag.storageReady ? "Ready" : "Pending"}</strong>
+                    </div>
+                  </div>
+
+                  {(!supabaseDiag.configured || !supabaseDiag.schemaReady || !supabaseDiag.storageReady) && (
+                    <p className="text-xs opacity-90">
+                      To make every Create, Update, Delete, Photo &amp; Resume upload permanently sync across all visitors on Vercel: create a Supabase project, run <code>supabase/schema.sql</code> in Supabase SQL Editor, create an Admin user in Supabase Auth, and add <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code>SUPABASE_SERVICE_ROLE_KEY</code> to Vercel Environment Variables (and redeploy).
+                    </p>
+                  )}
                 </div>
               )}
+
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                   <p className="text-xs text-slate-500">Projects</p>

@@ -127,8 +127,15 @@ export function ProjectsCasesTab({
   }
 
   async function removeProject(id: string) {
+    setProjNotice(null);
     const res = await fetch(`/api/projects/${id}`, { method: "DELETE" });
-    if (res.ok) onProjectsChange(projects.filter((p) => p.id !== id));
+    if (res.ok) {
+      onProjectsChange(projects.filter((p) => p.id !== id));
+      if (projEditId === id) resetProject();
+      setProjNotice("Project deleted.");
+    } else {
+      setProjNotice("Error: Failed to delete project.");
+    }
   }
 
   // ---------------- CASE STUDIES ----------------
@@ -253,8 +260,15 @@ export function ProjectsCasesTab({
   }
 
   async function removeCaseStudy(id: string) {
+    setCsNotice(null);
     const res = await fetch(`/api/case-studies/${id}`, { method: "DELETE" });
-    if (res.ok) onCaseStudiesChange(caseStudies.filter((c) => c.id !== id));
+    if (res.ok) {
+      onCaseStudiesChange(caseStudies.filter((c) => c.id !== id));
+      if (csEditId === id) resetCaseStudy();
+      setCsNotice("Case study deleted.");
+    } else {
+      setCsNotice("Error: Failed to delete case study.");
+    }
   }
 
   return (
@@ -346,6 +360,22 @@ export function ProjectsCasesTab({
                   {projMedia.length} attached
                 </span>
               </div>
+              {projMedia.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {projMedia.map((m, idx) => (
+                    <span key={idx} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px]">
+                      <span className="truncate max-w-[140px]">{m.title}</span>
+                      <button
+                        type="button"
+                        onClick={() => setProjMedia((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-rose-500 font-bold cursor-pointer"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
@@ -597,6 +627,22 @@ export function ProjectsCasesTab({
               <p className="text-xs text-slate-500">
                 {csAssets.length} supporting screenshot(s) attached
               </p>
+              {csAssets.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {csAssets.map((a, idx) => (
+                    <span key={idx} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px]">
+                      <span className="truncate max-w-[140px]">{a.caption}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCsAssets((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-rose-500 font-bold cursor-pointer"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

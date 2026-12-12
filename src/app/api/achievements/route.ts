@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
 import { createAchievement, listAchievements } from "@/lib/data-store";
-import { handleApiError } from "@/lib/api-utils";
+import { handleApiError, revalidatePortfolioPaths } from "@/lib/api-utils";
 
 export async function GET() {
   try {
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
       isDemo: Boolean(body.isDemo),
       sortOrder: Number(body.sortOrder ?? 10),
     });
+    revalidatePortfolioPaths();
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err);

@@ -109,10 +109,14 @@ export function CampaignsTab({
   }
 
   async function handleDelete(id: string) {
+    setMessage(null);
     const res = await fetch(`/api/campaigns/${id}`, { method: "DELETE" });
     if (res.ok) {
       onChange(campaigns.filter((c) => c.id !== id));
       if (editingId === id) resetForm();
+      setMessage("Campaign deleted.");
+    } else {
+      setMessage("Error: Failed to delete campaign.");
     }
   }
 

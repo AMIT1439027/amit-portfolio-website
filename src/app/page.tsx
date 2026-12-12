@@ -14,6 +14,7 @@ import { InsightsSection } from "@/components/portfolio/InsightsSection";
 import { ContactSection } from "@/components/portfolio/ContactSection";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 export default async function HomePage() {
   const data = await getPortfolioSnapshot(false);

@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { BlogExplorer } from "@/components/portfolio/BlogExplorer";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 export const metadata = {
   title: "Marketing Insights & Blog | Amit Kumar",
