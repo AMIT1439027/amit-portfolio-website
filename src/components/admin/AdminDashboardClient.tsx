@@ -36,8 +36,10 @@ type AdminTab =
 
 export function AdminDashboardClient({
   initialSession,
+  readOnlyRuntime = false,
 }: {
   initialSession: AdminSession;
+  readOnlyRuntime?: boolean;
 }) {
   const [session, setSession] = useState<AdminSession>(initialSession);
   const [email, setEmail] = useState("");
@@ -325,6 +327,16 @@ export function AdminDashboardClient({
         <>
           {tab === "overview" && (
             <div className="space-y-6">
+              {session.mode === "local" && readOnlyRuntime && (
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                  <p className="font-bold">
+                    Serverless Temporary Storage Active (Supabase Not Configured)
+                  </p>
+                  <p>
+                    Edits and uploads now succeed via serverless <code>/tmp</code> &amp; inline encoding instead of failing with <code>EROFS</code>, but serverless <code>/tmp</code> resets on cold starts/redeploys. Add <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code>SUPABASE_SERVICE_ROLE_KEY</code> in Vercel Environment Variables for permanent cloud persistence.
+                  </p>
+                </div>
+              )}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                   <p className="text-xs text-slate-500">Projects</p>

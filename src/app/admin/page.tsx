@@ -1,5 +1,6 @@
 import React from "react";
 import { getAdminSession } from "@/lib/auth";
+import { isReadOnlyFilesystem } from "@/lib/runtime-paths";
 import { Navbar } from "@/components/Navbar";
 import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 
@@ -11,12 +12,18 @@ export const metadata = {
 };
 
 export default async function AdminPage() {
-  const session = await getAdminSession();
+  const [session, readOnlyRuntime] = await Promise.all([
+    getAdminSession(),
+    isReadOnlyFilesystem(),
+  ]);
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
       <main className="flex-1">
-        <AdminDashboardClient initialSession={session} />
+        <AdminDashboardClient
+          initialSession={session}
+          readOnlyRuntime={readOnlyRuntime}
+        />
       </main>
     </div>
   );

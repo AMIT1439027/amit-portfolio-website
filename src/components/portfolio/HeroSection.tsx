@@ -119,8 +119,8 @@ export function HeroSection({ profile }: { profile: ProfileData }) {
               </a>
 
               <a
-                href={profile.resumeUrl || "/api/resume"}
-                download
+                href="/api/resume"
+                download="Amit-Kumar-Resume.pdf"
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 px-5 py-3 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-blue-500/60 transition-colors"
               >
                 <Download className="h-4 w-4 text-blue-500" />

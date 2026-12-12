@@ -20,21 +20,32 @@ import {
   createServerSupabaseClient,
   isSupabaseConfigured,
 } from "./supabase";
+import { getWritableDataDir } from "./runtime-paths";
 
-const DB_DIR = path.join(process.cwd(), "data");
-const DB_FILE = path.join(DB_DIR, "portfolio-db.json");
+const BUNDLED_SEED_DB_FILE = path.join(process.cwd(), "data", "portfolio-db.json");
 
 let writeQueue: Promise<unknown> = Promise.resolve();
 
+async function getDbFilePath(): Promise<string> {
+  const dir = await getWritableDataDir();
+  return path.join(dir, "portfolio-db.json");
+}
+
 async function ensureLocalDb(): Promise<PortfolioDatabase> {
-  await fs.mkdir(DB_DIR, { recursive: true });
+  const dbFile = await getDbFilePath();
   try {
-    const raw = await fs.readFile(DB_FILE, "utf8");
+    const raw = await fs.readFile(dbFile, "utf8");
     const parsed = JSON.parse(raw) as PortfolioDatabase;
     return parsed;
   } catch {
-    const initial = structuredClone(DEFAULT_SEED_DATA);
-    await fs.writeFile(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
+    let initial: PortfolioDatabase;
+    try {
+      const bundledRaw = await fs.readFile(BUNDLED_SEED_DB_FILE, "utf8");
+      initial = JSON.parse(bundledRaw) as PortfolioDatabase;
+    } catch {
+      initial = structuredClone(DEFAULT_SEED_DATA);
+    }
+    await fs.writeFile(dbFile, JSON.stringify(initial, null, 2), "utf8");
     return initial;
   }
 }
@@ -43,11 +54,12 @@ async function mutateLocalDb<T>(
   mutator: (db: PortfolioDatabase) => T | Promise<T>
 ): Promise<T> {
   const run = writeQueue.then(async () => {
+    const dbFile = await getDbFilePath();
     const db = await ensureLocalDb();
     const result = await mutator(db);
-    const tmpFile = `${DB_FILE}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    const tmpFile = `${dbFile}.${crypto.randomBytes(4).toString("hex")}.tmp`;
     await fs.writeFile(tmpFile, JSON.stringify(db, null, 2), "utf8");
-    await fs.rename(tmpFile, DB_FILE);
+    await fs.rename(tmpFile, dbFile);
     return result;
   });
   writeQueue = run.catch(() => undefined);

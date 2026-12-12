@@ -1,3 +1,5 @@
+import fs from "fs/promises";
+import path from "path";
 import { NextResponse } from "next/server";
 import { getProfile } from "@/lib/data-store";
 
@@ -46,11 +48,43 @@ function buildMinimalResumePdf(lines: string[]): Buffer {
 
 export async function GET(request: Request) {
   const profile = await getProfile();
-  if (
-    profile.resumeUrl &&
-    profile.resumeUrl !== "/api/resume" &&
-    !profile.resumeUrl.endsWith("/api/resume")
-  ) {
+
+  if (profile.resumeUrl && profile.resumeUrl !== "/api/resume" && !profile.resumeUrl.endsWith("/api/resume")) {
+    if (profile.resumeUrl.startsWith("data:")) {
+      const match = profile.resumeUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        const mimeType = match[1] || "application/pdf";
+        const buf = Buffer.from(match[2], "base64");
+        return new NextResponse(new Uint8Array(buf), {
+          headers: {
+            "Content-Type": mimeType,
+            "Content-Disposition": 'attachment; filename="Amit-Kumar-Resume.pdf"',
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+    }
+
+    if (profile.resumeUrl.startsWith("/uploads/")) {
+      try {
+        const localPath = path.join(
+          process.cwd(),
+          "public",
+          profile.resumeUrl.replace(/^\/+/, "")
+        );
+        const buf = await fs.readFile(localPath);
+        return new NextResponse(new Uint8Array(buf), {
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": 'attachment; filename="Amit-Kumar-Resume.pdf"',
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch {
+        // Fall through to redirect/generated fallback if missing
+      }
+    }
+
     const targetUrl = profile.resumeUrl.startsWith("http")
       ? profile.resumeUrl
       : new URL(profile.resumeUrl, request.url).toString();

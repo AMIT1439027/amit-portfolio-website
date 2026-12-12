@@ -3,10 +3,15 @@ import fs from "fs/promises";
 import path from "path";
 import { cookies } from "next/headers";
 import { createServerSupabaseClient, isSupabaseConfigured } from "./supabase";
+import { getWritableDataDir } from "./runtime-paths";
 
 const SESSION_COOKIE_NAME = "amit_portfolio_admin";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
-const LOCAL_AUTH_FILE = path.join(process.cwd(), "data", "admin-auth.json");
+
+async function getLocalAuthFile(): Promise<string> {
+  const dir = await getWritableDataDir();
+  return path.join(dir, "admin-auth.json");
+}
 
 interface StoredLocalAdminAuth {
   email: string;
@@ -46,7 +51,8 @@ function verifyPasswordHash(
 
 async function readStoredLocalAuth(): Promise<StoredLocalAdminAuth | null> {
   try {
-    const raw = await fs.readFile(LOCAL_AUTH_FILE, "utf8");
+    const authFile = await getLocalAuthFile();
+    const raw = await fs.readFile(authFile, "utf8");
     const parsed = JSON.parse(raw) as StoredLocalAdminAuth;
     if (parsed.email && parsed.salt && parsed.passwordHash) {
       return parsed;
@@ -58,10 +64,11 @@ async function readStoredLocalAuth(): Promise<StoredLocalAdminAuth | null> {
 }
 
 async function writeStoredLocalAuth(record: StoredLocalAdminAuth): Promise<void> {
-  await fs.mkdir(path.dirname(LOCAL_AUTH_FILE), { recursive: true });
-  const tmpFile = `${LOCAL_AUTH_FILE}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  const authFile = await getLocalAuthFile();
+  await fs.mkdir(path.dirname(authFile), { recursive: true });
+  const tmpFile = `${authFile}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(record, null, 2), "utf8");
-  await fs.rename(tmpFile, LOCAL_AUTH_FILE);
+  await fs.rename(tmpFile, authFile);
 }
 
 function signToken(payload: { email: string; exp: number }): string {

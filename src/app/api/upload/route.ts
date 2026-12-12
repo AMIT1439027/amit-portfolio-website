@@ -3,6 +3,7 @@ import path from "path";
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { isReadOnlyFilesystem } from "@/lib/runtime-paths";
 import {
   createAdminSupabaseClient,
   createServerSupabaseClient,
@@ -24,7 +25,22 @@ const ALLOWED_EXTS = new Set([
   "xlsx",
 ]);
 
+const MIME_BY_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  csv: "text/csv",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
 const MAX_BYTES = 10 * 1024 * 1024; // 10MB
+const MAX_INLINE_BYTES = 3.5 * 1024 * 1024; // 3.5MB for read-only fallback Data URLs
 
 export async function POST(request: Request) {
   try {
@@ -61,6 +77,7 @@ export async function POST(request: Request) {
     const fileName = `${Date.now()}-${baseName || "asset"}.${ext}`;
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+    const mimeType = file.type || MIME_BY_EXT[ext] || "application/octet-stream";
 
     if (isSupabaseConfigured()) {
       const supabase =
@@ -76,7 +93,7 @@ export async function POST(request: Request) {
       const { error } = await supabase.storage
         .from(bucket)
         .upload(objectPath, buffer, {
-          contentType: file.type || "application/octet-stream",
+          contentType: mimeType,
           upsert: true,
         });
       if (error) {
@@ -91,15 +108,37 @@ export async function POST(request: Request) {
       });
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", folder);
-    await fs.mkdir(uploadDir, { recursive: true });
-    await fs.writeFile(path.join(uploadDir, fileName), buffer);
+    const readOnly = await isReadOnlyFilesystem();
+    if (!readOnly) {
+      const uploadDir = path.join(process.cwd(), "public", "uploads", folder);
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(path.join(uploadDir, fileName), buffer);
 
+      return NextResponse.json({
+        url: `/uploads/${folder}/${fileName}`,
+        fileName,
+        size: file.size,
+        storage: "local",
+      });
+    }
+
+    // Serverless read-only fallback (e.g., Vercel without Supabase Storage configured)
+    if (file.size > MAX_INLINE_BYTES) {
+      return NextResponse.json(
+        {
+          error:
+            "File exceeds 3.5MB limit for serverless inline upload. Configure Supabase Storage for files up to 10MB.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
     return NextResponse.json({
-      url: `/uploads/${folder}/${fileName}`,
+      url: dataUrl,
       fileName,
       size: file.size,
-      storage: "local",
+      storage: "inline",
     });
   } catch (err) {
     return handleApiError(err);
