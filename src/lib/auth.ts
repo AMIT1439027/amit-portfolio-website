@@ -1,9 +1,19 @@
 import crypto from "crypto";
+import fs from "fs/promises";
+import path from "path";
 import { cookies } from "next/headers";
 import { createServerSupabaseClient, isSupabaseConfigured } from "./supabase";
 
 const SESSION_COOKIE_NAME = "amit_portfolio_admin";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const LOCAL_AUTH_FILE = path.join(process.cwd(), "data", "admin-auth.json");
+
+interface StoredLocalAdminAuth {
+  email: string;
+  salt: string;
+  passwordHash: string;
+  updatedAt: string;
+}
 
 function getSessionSecret(): string {
   return (
@@ -17,6 +27,41 @@ export function getLocalAdminCredentials() {
     email: process.env.ADMIN_EMAIL || "admin@amitkumar.growth",
     password: process.env.ADMIN_PASSWORD || "AmitGrowth@2026",
   };
+}
+
+function hashPassword(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+function verifyPasswordHash(
+  password: string,
+  salt: string,
+  expectedHash: string
+): boolean {
+  const actual = Buffer.from(hashPassword(password, salt), "hex");
+  const expected = Buffer.from(expectedHash, "hex");
+  if (actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+async function readStoredLocalAuth(): Promise<StoredLocalAdminAuth | null> {
+  try {
+    const raw = await fs.readFile(LOCAL_AUTH_FILE, "utf8");
+    const parsed = JSON.parse(raw) as StoredLocalAdminAuth;
+    if (parsed.email && parsed.salt && parsed.passwordHash) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeStoredLocalAuth(record: StoredLocalAdminAuth): Promise<void> {
+  await fs.mkdir(path.dirname(LOCAL_AUTH_FILE), { recursive: true });
+  const tmpFile = `${LOCAL_AUTH_FILE}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  await fs.writeFile(tmpFile, JSON.stringify(record, null, 2), "utf8");
+  await fs.rename(tmpFile, LOCAL_AUTH_FILE);
 }
 
 function signToken(payload: { email: string; exp: number }): string {
@@ -49,6 +94,21 @@ function verifyToken(token: string): { email: string; exp: number } | null {
   } catch {
     return null;
   }
+}
+
+async function setLocalSessionCookie(email: string): Promise<void> {
+  const token = signToken({
+    email,
+    exp: Date.now() + SESSION_TTL_SECONDS * 1000,
+  });
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_TTL_SECONDS,
+  });
 }
 
 export interface AdminSession {
@@ -110,6 +170,22 @@ export async function loginAdmin(
     return { ok: true, mode: "supabase" };
   }
 
+  const stored = await readStoredLocalAuth();
+  if (stored) {
+    const emailMatch =
+      email.trim().toLowerCase() === stored.email.toLowerCase();
+    const passMatch = verifyPasswordHash(
+      password,
+      stored.salt,
+      stored.passwordHash
+    );
+    if (!emailMatch || !passMatch) {
+      return { ok: false, error: "Invalid email or password", mode: "local" };
+    }
+    await setLocalSessionCookie(stored.email);
+    return { ok: true, mode: "local" };
+  }
+
   const creds = getLocalAdminCredentials();
   if (
     email.trim().toLowerCase() !== creds.email.toLowerCase() ||
@@ -118,20 +194,100 @@ export async function loginAdmin(
     return { ok: false, error: "Invalid email or password", mode: "local" };
   }
 
-  const token = signToken({
-    email: creds.email,
-    exp: Date.now() + SESSION_TTL_SECONDS * 1000,
-  });
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_TTL_SECONDS,
+  await setLocalSessionCookie(creds.email);
+  return { ok: true, mode: "local" };
+}
+
+export async function updateAdminCredentials(input: {
+  currentPassword: string;
+  newEmail?: string;
+  newPassword?: string;
+}): Promise<{ ok: boolean; email?: string; error?: string; mode: "supabase" | "local" }> {
+  const session = await requireAdminSession();
+  const currentPassword = input.currentPassword;
+  const trimmedEmail = input.newEmail?.trim();
+  const newPassword = input.newPassword ?? "";
+
+  if (!currentPassword) {
+    return { ok: false, error: "Current password is required", mode: session.mode };
+  }
+  if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    return { ok: false, error: "Please enter a valid email address", mode: session.mode };
+  }
+  if (newPassword && newPassword.length < 8) {
+    return {
+      ok: false,
+      error: "New password must be at least 8 characters long",
+      mode: session.mode,
+    };
+  }
+  if (!trimmedEmail && !newPassword) {
+    return {
+      ok: false,
+      error: "Provide a new email or new password to update",
+      mode: session.mode,
+    };
+  }
+
+  if (session.mode === "supabase") {
+    const supabase = await createServerSupabaseClient();
+    if (!supabase || !session.email) {
+      return { ok: false, error: "Supabase session unavailable", mode: "supabase" };
+    }
+    const { error: verifyErr } = await supabase.auth.signInWithPassword({
+      email: session.email,
+      password: currentPassword,
+    });
+    if (verifyErr) {
+      return { ok: false, error: "Current password is incorrect", mode: "supabase" };
+    }
+    const updatePayload: { email?: string; password?: string } = {};
+    if (trimmedEmail && trimmedEmail.toLowerCase() !== session.email.toLowerCase()) {
+      updatePayload.email = trimmedEmail;
+    }
+    if (newPassword) {
+      updatePayload.password = newPassword;
+    }
+    if (Object.keys(updatePayload).length === 0) {
+      return { ok: true, email: session.email, mode: "supabase" };
+    }
+    const { data, error: updateErr } = await supabase.auth.updateUser(updatePayload);
+    if (updateErr) {
+      return { ok: false, error: updateErr.message, mode: "supabase" };
+    }
+    return {
+      ok: true,
+      email: data.user?.email || trimmedEmail || session.email,
+      mode: "supabase",
+    };
+  }
+
+  const stored = await readStoredLocalAuth();
+  const defaults = getLocalAdminCredentials();
+  const activeEmail = stored ? stored.email : defaults.email;
+
+  const currentValid = stored
+    ? verifyPasswordHash(currentPassword, stored.salt, stored.passwordHash)
+    : currentPassword === defaults.password;
+
+  if (!currentValid) {
+    return { ok: false, error: "Current password is incorrect", mode: "local" };
+  }
+
+  const nextEmail = trimmedEmail || activeEmail;
+  const passwordToSave = newPassword || currentPassword;
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashPassword(passwordToSave, salt);
+
+  await writeStoredLocalAuth({
+    email: nextEmail,
+    salt,
+    passwordHash,
+    updatedAt: new Date().toISOString(),
   });
 
-  return { ok: true, mode: "local" };
+  await setLocalSessionCookie(nextEmail);
+  return { ok: true, email: nextEmail, mode: "local" };
 }
 
 export async function logoutAdmin(): Promise<void> {
